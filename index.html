@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🎤 Микрофон + Arduino: 7 инженерных экспериментов</title>
+    <title>🎧 Акустический анализ и распознавание звуков: 7 инженерных экспериментов</title>
     <style>
         body {
             font-family: 'Segoe UI', 'Roboto', sans-serif;
@@ -139,264 +139,80 @@
 </head>
 <body>
 
-<h1>🎤 МИКРОФОН + ARDUINO · 7 ИНЖЕНЕРНЫХ ЭКСПЕРИМЕНТОВ</h1>
+<h1>🎧 АКУСТИЧЕСКИЙ АНАЛИЗ И РАСПОЗНАВАНИЕ ЗВУКОВ · 7 ИНЖЕНЕРНЫХ ЭКСПЕРИМЕНТОВ</h1>
 
 <p style="font-size: 1.3em; background: white; padding: 20px; border-radius: 12px; border-left: 12px solid #ffb347;">
-    Внутри модуля — электретный конденсаторный микрофон и усилитель. Звуковая волна колеблет мембрану, меняется ёмкость, возникает слабый аналоговый сигнал, который усиливается и подаётся на ADC Arduino. Цифровой выход (DO) — это компаратор с порогом, а аналоговый (AO) — «сырой» сигнал для измерений и обработки.
+    Звук — это временной ряд давления. Чтобы «понять» его, нужно извлечь признаки: громкость (размах/RMS), частоту (FFT), ритм (интервалы между ударами), направление (разница прихода волны на два микрофона). Ниже — путь от сырого сигнала ADC до классификатора событий и IoT-логгера.
 </p>
 
-<!-- ============== СРАВНЕНИЕ МОДУЛЕЙ ============== -->
-<h2>📊 KY-038 vs MAX4466</h2>
+<!-- ============== ЧТО НУЖНО ДЛЯ ПРОЕКТА ============== -->
+<h2>📊 Что понадобится</h2>
 <div class="exp">
     <div class="spec-compare">
         <div class="sensor-card">
-            <h4>🎤 KY-037 / KY-038</h4>
-            <table style="width: 100%; margin: 0;">
-                <tr><td>Выходы</td><td>AO + DO</td></tr>
-                <tr><td>Усиление</td><td>Фиксированное / потенциометр</td></tr>
-                <tr><td>Компаратор</td><td>LM393</td></tr>
-                <tr><td>Питание</td><td>4–6 В</td></tr>
-                <tr><td>Для чего</td><td>Хлопок, порог, «есть звук / нет»</td></tr>
-                <tr><td>Цена</td><td>~100 руб</td></tr>
-            </table>
-        </div>
-        <div class="sensor-card">
             <h4>🎤 MAX4466</h4>
             <table style="width: 100%; margin: 0;">
-                <tr><td>Выходы</td><td>Только AO</td></tr>
-                <tr><td>Усиление</td><td>Регулируемое, 25×–125×</td></tr>
-                <tr><td>Компаратор</td><td>Нет</td></tr>
-                <tr><td>Питание</td><td>2.4–5 В (лучше 3.3 В)</td></tr>
-                <tr><td>Для чего</td><td>Уровень шума, форма сигнала, VU-метр</td></tr>
+                <tr><td>Выход</td><td>AO (аналог)</td></tr>
+                <tr><td>Усиление</td><td>25×–125×</td></tr>
+                <tr><td>Питание</td><td>3.3 В (лучше)</td></tr>
+                <tr><td>Для чего</td><td>FFT, тон, ритм, локализация</td></tr>
                 <tr><td>Цена</td><td>~300 руб</td></tr>
             </table>
         </div>
+        <div class="sensor-card">
+            <h4>🎤 KY-038</h4>
+            <table style="width: 100%; margin: 0;">
+                <tr><td>Выход</td><td>AO + DO</td></tr>
+                <tr><td>Усиление</td><td>Фиксированное + порог</td></tr>
+                <tr><td>Питание</td><td>4–6 В</td></tr>
+                <tr><td>Для чего</td><td>Простые события «хлопок»</td></tr>
+                <tr><td>Цена</td><td>~100 руб</td></tr>
+            </table>
+        </div>
     </div>
-    <p><em>Код в экспериментах 1–6 совместим с обоими модулями. Там, где нужен «чистый» аналоговый сигнал, предпочтителен MAX4466; там, где достаточно события «громко / тихо», подойдёт KY-038.</em></p>
+    <p><em>Для большинства экспериментов ниже нужен именно аналоговый выход. KY-038 тоже подойдёт, но его AO менее стабилен — для FFT и тона предпочтителен MAX4466.</em></p>
 </div>
 
 <!-- ============== БАЗОВАЯ СХЕМА ============== -->
 <div class="pin-reference">
     <div style="grid-column: 1/-1; margin-bottom: 15px; text-align: center;">
-        <span style="background: #ffb347; color: #c44536; padding: 12px 30px; border-radius: 40px; font-weight: 700; font-size: 1.2em;">🔌 БАЗОВОЕ ПОДКЛЮЧЕНИЕ (все эксперименты)</span>
+        <span style="background: #ffb347; color: #c44536; padding: 12px 30px; border-radius: 40px; font-weight: 700; font-size: 1.2em;">🔌 БАЗОВОЕ ПОДКЛЮЧЕНИЕ</span>
     </div>
-    <div><span style="background: #d32f2f; color: white; padding: 5px 12px; border-radius: 20px;">VCC</span> → 5V (или 3.3V для MAX4466)</div>
-    <div><span style="background: #2e7d32; color: white; padding: 5px 12px; border-radius: 20px;">GND</span> → GND (земля)</div>
-    <div><span style="background: #ffb300; color: black; padding: 5px 12px; border-radius: 20px;">AO</span> → A0 (аналоговый сигнал)</div>
-    <div><span style="background: #1565c0; color: white; padding: 5px 12px; border-radius: 20px;">DO</span> → D2 (цифровой порог, если нужен)</div>
+    <div><span style="background: #d32f2f; color: white; padding: 5px 12px; border-radius: 20px;">VCC</span> → 3.3V (MAX4466) / 5V (KY-038)</div>
+    <div><span style="background: #2e7d32; color: white; padding: 5px 12px; border-radius: 20px;">GND</span> → GND</div>
+    <div><span style="background: #ffb300; color: black; padding: 5px 12px; border-radius: 20px;">AO</span> → A0</div>
     <div style="grid-column: 1/-1; margin-top: 20px; background: #8e2c1e; padding: 20px; border-radius: 12px;">
-        <strong>⚠️ ВАЖНО:</strong> Аналоговый выход микрофона «смещён» примерно на половину питания (≈2.5 В для 5 В). В состоянии тишины ADC показывает около 512. Звук — это колебания <em>вокруг</em> этого среднего значения. Не путайте абсолютное значение с громкостью: громкость — это <strong>размах</strong> (peak-to-peak) или RMS, а не один отсчёт.
+        <strong>⚠️ ВАЖНО:</strong> Сигнал микрофона смещён на половину питания (≈512 для 5 В, ≈512 для 3.3 В на ESP32 — зависит от ADC). Громкость — это размах колебаний вокруг середины, а не абсолютное значение. Для FFT и тона обязательно вычитайте среднее (DC offset).
     </div>
 </div>
 
 
 
 <!-- ============== ЭКСПЕРИМЕНТ 1 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 1 · БАЗОВОЕ ЧТЕНИЕ УРОВНЯ ЗВУКА</h2>
+<h2>📌 ЭКСПЕРИМЕНТ 1 · КЛАССИФИКАЦИЯ ЗВУКОВ</h2>
 <div class="exp">
-    <h3>Аналоговый выход · Peak-to-peak · «Насколько громко»</h3>
+    <h3>Хлопок vs свисток vs речь · Признаки: размах + доминирующая частота</h3>
 
     <div class="scheme-box">
-        <strong>🔧 СХЕМА 1: Базовое подключение микрофона</strong><br>
-        Компоненты: Arduino Uno, микрофонный модуль (KY-038 или MAX4466)<br>
+        <strong>🔧 СХЕМА 1: Микрофон + Arduino</strong><br>
+        Компоненты: Arduino Uno, MAX4466 (или KY-038)<br>
         <table style="margin-top: 15px; background: transparent;">
             <tr><th>Микрофон</th><th>Arduino</th></tr>
-            <tr><td>VCC</td><td>5V (MAX4466 — 3.3V)</td></tr>
+            <tr><td>VCC</td><td>3.3V</td></tr>
             <tr><td>GND</td><td>GND</td></tr>
             <tr><td>AO</td><td>A0</td></tr>
-            <tr><td>DO (опционально)</td><td>D2</td></tr>
         </table>
-   
+       
     </div>
 
     <div class="code-block">
-// ЭКСПЕРИМЕНТ 1: Базовое чтение уровня звука
-// Измеряем размах (peak-to-peak) за окно 50 мс
-
-const int MIC_PIN = A0;
-
-void setup() {
-  Serial.begin(9600);
-  Serial.println("=== MIC: УРОВЕНЬ ЗВУКА ===");
-}
-
-void loop() {
-  unsigned long start = millis();
-  int signalMax = 0;
-  int signalMin = 1023;
-
-  // Собираем выборку 50 мс
-  while (millis() - start &lt; 50) {
-    int sample = analogRead(MIC_PIN);
-    if (sample &lt; 1024) {          // отбрасываем выбросы
-      if (sample &gt; signalMax) signalMax = sample;
-      if (sample &lt; signalMin) signalMin = sample;
-    }
-  }
-
-  int peakToPeak = signalMax - signalMin;
-  float volts = (peakToPeak * 5.0) / 1024.0;
-
-  Serial.print("Размах: ");
-  Serial.print(peakToPeak);
-  Serial.print(" | Напряжение: ");
-  Serial.print(volts, 3);
-  Serial.println(" В");
-}
-    </div>
-
-    <div class="fact">
-        🔬 <strong>ФАКТ О СМЕЩЕНИИ:</strong> В тишине ADC показывает не 0, а около 512 — это «середина» питания. Звук заставляет сигнал колебаться вверх-вниз относительно этой точки. Поэтому <code>signalMax</code> и <code>signalMin</code> собираются отдельно, а громкость — это их разность. Один отсчёт <code>analogRead()</code> почти бесполезен: он может случайно попасть в любой момент волны.
-    </div>
-
-    <div class="fact">
-        📊 <strong>ЧТО ТАКОЕ PEAK-TO-PEAK:</strong> Это простейшая оценка амплитуды: максимальное значение минус минимальное за окно. Она хорошо работает для «громко/тихо», но не является калиброванным децибелом. Для реальных дБ нужны RMS, калибровка и частотная коррекция.
-    </div>
-</div>
-
-<!-- ============== ЭКСПЕРИМЕНТ 2 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 2 · ДЕТЕКТОР ХЛОПКА</h2>
-<div class="exp">
-    <h3>Цифровой порог · DO · Антидребезг</h3>
-
-    <div class="scheme-box">
-        <strong>🔧 СХЕМА 2: DHT → детектор хлопка</strong><br>
-        Компоненты: Arduino Uno, KY-038 (DO), светодиод + 220Ω<br>
-        <table style="margin-top: 15px; background: transparent;">
-            <tr><th>Микрофон</th><th>Arduino</th></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
-            <tr><td>GND</td><td>GND</td></tr>
-            <tr><td>DO</td><td>D2</td></tr>
-            <tr><th colspan="2">Светодиод</th></tr>
-            <tr><td>Анод → 220Ω</td><td>D13</td></tr>
-            <tr><td>Катод</td><td>GND</td></tr>
-        </table>
-   
-    </div>
-
-    <div class="code-block">
-// ЭКСПЕРИМЕНТ 2: Детектор хлопка по цифровому выходу DO
-// Многие модули KY-038 активны НИЗКИМ уровнем (LOW = звук)
-
-const int SOUND_DO = 2;
-const int LED_PIN  = 13;
-const unsigned long LOCKOUT_MS = 300;  // антидребезг
-
-bool previousActive = false;
-unsigned long lastEvent = 0;
-
-void setup() {
-  pinMode(SOUND_DO, INPUT);
-  pinMode(LED_PIN, OUTPUT);
-  Serial.begin(9600);
-  Serial.println("=== ДЕТЕКТОР ХЛОПКА ===");
-}
-
-void loop() {
-  bool active = digitalRead(SOUND_DO) == LOW;  // активный LOW
-  unsigned long now = millis();
-
-  if (active &amp;&amp; !previousActive &amp;&amp; (now - lastEvent &gt;= LOCKOUT_MS)) {
-    lastEvent = now;
-    digitalWrite(LED_PIN, HIGH);
-    Serial.println("👏 ХЛОПОК ОБНАРУЖЕН!");
-    delay(80);
-    digitalWrite(LED_PIN, LOW);
-  }
-
-  previousActive = active;
-}
-    </div>
-
-    <div class="fact">
-        🔘 <strong>ПОТЕНЦИОМЕТР НА МОДУЛЕ:</strong> Компаратор LM393 сравнивает сигнал микрофона с порогом, который вы задаёте винтом. Слишком низкий порог — модуль срабатывает на шум и речь; слишком высокий — пропускает хлопки. Настройте так, чтобы в тишине DO не «дребезжал», а хлопок уверенно переключал выход.
-    </div>
-
-    <div class="fact">
-        🧠 <strong>АНТИДРЕБЕЗГ:</strong> Один хлопок — это не один фронт, а целая серия быстрых переключений. Без <code>LOCKOUT_MS</code> Arduino напечатает «хлопок» несколько раз. Блокировка на 300 мс гарантирует, что одно физическое событие = одно сообщение.
-    </div>
-</div>
-
-<!-- ============== ЭКСПЕРИМЕНТ 3 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 3 · VU-МЕТР НА 8 СВЕТОДИОДАХ</h2>
-<div class="exp">
-    <h3>Визуализация уровня · Шкала · map()</h3>
-
-    <div class="scheme-box">
-        <strong>🔧 СХЕМА 3: Микрофон + 8 светодиодов</strong><br>
-        Компоненты: Arduino Uno, микрофон (AO), 8 светодиодов, 8 резисторов 220Ω<br>
-        <table style="margin-top: 15px; background: transparent;">
-            <tr><th>Микрофон</th><th>Arduino</th></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
-            <tr><td>GND</td><td>GND</td></tr>
-            <tr><td>AO</td><td>A0</td></tr>
-            <tr><th colspan="2">Светодиоды (через 220Ω на GND)</th></tr>
-            <tr><td>LED 1–8</td><td>D2–D9</td></tr>
-        </table>
-
-    </div>
-
-    <div class="code-block">
-// ЭКСПЕРИМЕНТ 3: VU-метр на 8 светодиодах
-// Уровень звука → количество горящих LED
-
-const int MIC_PIN = A0;
-const int LEDS[] = {2, 3, 4, 5, 6, 7, 8, 9};
-const int NUM_LEDS = 8;
-
-void setup() {
-  for (int i = 0; i &lt; NUM_LEDS; i++) {
-    pinMode(LEDS[i], OUTPUT);
-  }
-}
-
-void loop() {
-  unsigned long start = millis();
-  int signalMax = 0;
-  int signalMin = 1023;
-
-  while (millis() - start &lt; 50) {
-    int sample = analogRead(MIC_PIN);
-    if (sample &gt; signalMax) signalMax = sample;
-    if (sample &lt; signalMin) signalMin = sample;
-  }
-
-  int peakToPeak = signalMax - signalMin;
-  int level = map(peakToPeak, 0, 600, 0, NUM_LEDS);
-  level = constrain(level, 0, NUM_LEDS);
-
-  for (int i = 0; i &lt; NUM_LEDS; i++) {
-    digitalWrite(LEDS[i], i &lt; level ? HIGH : LOW);
-  }
-
-  delay(10);
-}
-    </div>
-
-    <div class="fact">
-        🎚️ <strong>MAP() — ЭТО УДОБНО:</strong> Функция <code>map()</code> линейно пересчитывает диапазон 0…600 в 0…8. Максимум 600 выбран эмпирически: при питании 5 В и стандартном усилении хлопок рядом с микрофоном даёт размах около 400–700. Если шкала «упирается» в 8 даже в тишине — уменьшите чувствительность потенциометром на модуле.
-    </div>
-</div>
-
-<!-- ============== ЭКСПЕРИМЕНТ 4 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 4 · СПЕКТРАЛЬНЫЙ АНАЛИЗ (FFT)</h2>
-<div class="exp">
-    <h3>Быстрое преобразование Фурье · Частоты · Serial Plotter</h3>
-
-    <div class="scheme-box">
-        <strong>🔧 СХЕМА 4: Базовая схема (как в эксперименте 1)</strong><br>
-        Компоненты: Arduino Uno, микрофон (AO)<br>
-
-    </div>
-
-    <div class="code-block">
-// ЭКСПЕРИМЕНТ 4: Спектральный анализ через FFT
+// ЭКСПЕРИМЕНТ 1: Классификация звуковых событий
 // Установите библиотеку arduinoFFT by Enrique Condes
 
 #include &lt;arduinoFFT.h&gt;
 
 #define SAMPLES 128
-#define SAMPLING_FREQUENCY 4000
+#define SAMPLING_FREQ 4000
 
 arduinoFFT FFT = arduinoFFT();
 double vReal[SAMPLES];
@@ -404,184 +220,508 @@ double vImag[SAMPLES];
 
 void setup() {
   Serial.begin(115200);
+  Serial.println("=== КЛАССИФИКАТОР ЗВУКОВ ===");
 }
 
 void loop() {
-  // Заполняем буфер
+  int peak = captureAndAnalyze();
+
+  if (peak &lt; 80) {
+    Serial.println("Тишина");
+    return;
+  }
+
+  double freq = FFT.MajorPeak(vReal, SAMPLES, SAMPLING_FREQ);
+
+  if (peak &gt; 300 &amp;&amp; freq &gt; 2000) {
+    Serial.print("🎵 СВИСТОК ~");
+    Serial.print(freq);
+    Serial.println(" Гц");
+  }
+  else if (peak &gt; 400 &amp;&amp; freq &lt; 800) {
+    Serial.println("👏 ХЛОПОК / УДАР");
+  }
+  else if (freq &gt; 300 &amp;&amp; freq &lt; 1500) {
+    Serial.print("🗣️ РЕЧЬ / ГОЛОС ~");
+    Serial.print(freq);
+    Serial.println(" Гц");
+  }
+  else {
+    Serial.println("❓ Другой звук");
+  }
+}
+
+int captureAndAnalyze() {
+  int maxV = 0, minV = 1023;
+
   for (int i = 0; i &lt; SAMPLES; i++) {
-    vReal[i] = analogRead(A0);
+    int s = analogRead(A0);
+    if (s &gt; maxV) maxV = s;
+    if (s &lt; minV) minV = s;
+    vReal[i] = s - 512;   // вычитаем DC-смещение
     vImag[i] = 0;
-    delayMicroseconds(1000000 / SAMPLING_FREQUENCY - 112); // компенсация
+    delayMicroseconds(250);
   }
 
   FFT.Windowing(vReal, SAMPLES, FFT_WIN_TYP_HAMMING, FFT_FORWARD);
   FFT.Compute(vReal, vImag, SAMPLES, FFT_FORWARD);
   FFT.ComplexToMagnitude(vReal, vImag, SAMPLES);
 
-  double peak = FFT.MajorPeak(vReal, SAMPLES, SAMPLING_FREQUENCY);
-  Serial.print("Доминирующая частота: ");
-  Serial.print(peak);
-  Serial.println(" Гц");
+  return maxV - minV;
 }
     </div>
 
     <div class="fact">
-        📐 <strong>ЧТО ДАЁТ FFT:</strong> Вместо одного числа «громко/тихо» вы получаете распределение энергии по частотам. Это позволяет отличить свисток (высокая частота) от басового гула (низкая), найти резонанс в механизме или увидеть, что в комнате появился новый источник шума.
+        🧠 <strong>ПОЧЕМУ ЭТО РАБОТАЕТ:</strong> У каждого класса звука свой «портрет»: хлопок — короткий широкополосный импульс с большим размахом; свисток — узкий пик на высокой частоте; речь — энергия в диапазоне 300–1500 Гц с меняющейся огибающей. Мы используем всего два признака, но даже они разделяют классы.
     </div>
 
     <div class="fact">
-        ⚠️ <strong>ОГРАНИЧЕНИЕ ARDUINO UNO:</strong> ADC Uno не очень быстрый, поэтому частота дискретизации реально ограничена несколькими килогерцами. Для музыкального спектра до 20 кГц нужен ESP32 или внешний быстрый ADC. Для учебных задач 2–4 кГц достаточно, чтобы увидеть речь и бытовые шумы.
+        ⚠️ <strong>ОГРАНИЧЕНИЕ:</strong> Это эвристика, а не машинное обучение. Пороги подобраны под конкретный микрофон и комнату. Для устойчивой классификации нужны нормализация, больше признаков (спектральный центроид, zero-crossing rate) и обученная модель (TinyML).
     </div>
 </div>
 
-<!-- ============== ЭКСПЕРИМЕНТ 5 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 5 · ЗАПИСЬ ЗВУКА НА SD-КАРТУ</h2>
+<!-- ============== ЭКСПЕРИМЕНТ 2 ============== -->
+<h2>📌 ЭКСПЕРИМЕНТ 2 · ДЕТЕКТОР РИТМА И BPM</h2>
 <div class="exp">
-    <h3>WAV-файл · Модуль SD card · SPI</h3>
+    <h3>Onset detection · Интервалы между ударами · Темп</h3>
 
     <div class="scheme-box">
-        <strong>🔧 СХЕМА 5: Микрофон + SD card модуль</strong><br>
-        Компоненты: Arduino Uno, микрофон (AO), SD card модуль (SPI)<br>
-        <table style="margin-top: 15px; background: transparent;">
-            <tr><th>Микрофон</th><th>Arduino</th></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
-            <tr><td>GND</td><td>GND</td></tr>
-            <tr><td>AO</td><td>A0</td></tr>
-            <tr><th colspan="2">SD card модуль</th></tr>
-            <tr><td>CS</td><td>D10</td></tr>
-            <tr><td>MOSI</td><td>D11</td></tr>
-            <tr><td>MISO</td><td>D12</td></tr>
-            <tr><td>SCK</td><td>D13</td></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
-            <tr><td>GND</td><td>GND</td></tr>
-        </table>
+        <strong>🔧 СХЕМА 2: Базовая схема (как в эксперименте 1)</strong><br>
+        Компоненты: Arduino Uno, микрофон (AO)<br>
+       
+    </div>
+
+    <div class="code-block">
+// ЭКСПЕРИМЕНТ 2: Детектор ритма и расчёт BPM
+// Ищем «атаки» (onset): резкий рост энергии после тишины
+
+const int MIC_PIN = A0;
+const int ONSET_THRESHOLD = 250;   // размах, при котором считаем удар
+const unsigned long MIN_INTERVAL = 200;  // макс. 300 BPM
+
+unsigned long lastOnset = 0;
+unsigned long intervals[8];
+int intervalIndex = 0;
+int intervalCount = 0;
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("=== ДЕТЕКТОР РИТМА ===");
+}
+
+void loop() {
+  int peak = measurePeakToPeak(30);
+  unsigned long now = millis();
+
+  if (peak &gt; ONSET_THRESHOLD &amp;&amp; (now - lastOnset) &gt; MIN_INTERVAL) {
+    unsigned long interval = now - lastOnset;
+    lastOnset = now;
+
+    if (intervalCount &gt; 0 &amp;&amp; interval &lt; 2000) {
+      intervals[intervalIndex] = interval;
+      intervalIndex = (intervalIndex + 1) % 8;
+      if (intervalCount &lt; 8) intervalCount++;
+
+      float avg = 0;
+      for (int i = 0; i &lt; intervalCount; i++) avg += intervals[i];
+      avg /= intervalCount;
+
+      float bpm = 60000.0 / avg;
+      Serial.print("Удар! Интервал: ");
+      Serial.print(interval);
+      Serial.print(" мс | BPM: ");
+      Serial.println(bpm, 1);
+    }
+    else {
+      Serial.println("Первый удар — ждём следующий...");
+    }
+  }
+}
+
+int measurePeakToPeak(int ms) {
+  unsigned long start = millis();
+  int maxV = 0, minV = 1023;
+  while (millis() - start &lt; ms) {
+    int s = analogRead(MIC_PIN);
+    if (s &gt; maxV) maxV = s;
+    if (s &lt; minV) minV = s;
+  }
+  return maxV - minV;
+}
+    </div>
+
+    <div class="fact">
+        🥁 <strong>ЧТО ТАКОЕ ONSET:</strong> Это момент резкого увеличения энергии сигнала — начало ноты, удара барабана, хлопка. Простейший детектор: сравнить текущий размах с порогом и убедиться, что с прошлого события прошло достаточно времени. Продвинутые версии используют спектральный поток (spectral flux) — сумму положительных изменений по бинам FFT.
+    </div>
+
+    <div class="fact">
+        📐 <strong>BPM И СРЕДНЕЕ:</strong> Один интервал — это ещё не темп: человек может случайно ударить дважды быстро. Усреднение по 8 последним интервалам сглаживает ошибку. Реальные метрономы и DJ-софт используют гистограмму интервалов и фазовую синхронизацию.
+    </div>
+</div>
+
+<!-- ============== ЭКСПЕРИМЕНТ 3 ============== -->
+<h2>📌 ЭКСПЕРИМЕНТ 3 · ОПРЕДЕЛЕНИЕ ВЫСОТЫ ТОНА</h2>
+<div class="exp">
+    <h3>Автокорреляция · Ноты · Настройщик</h3>
+
+    <div class="scheme-box">
+        <strong>🔧 СХЕМА 3: Базовая схема (как в эксперименте 1)</strong><br>
+        Компоненты: Arduino Uno, MAX4466 (важно: усиление не перегружено)<br>
    
     </div>
 
     <div class="code-block">
-// ЭКСПЕРИМЕНТ 5: Запись звука на SD-карту в WAV
-// Используем библиотеку TMRpcm (простой путь)
+// ЭКСПЕРИМЕНТ 3: Определение высоты тона (pitch)
+// Автокорреляция — классический метод для монозвука
 
-#include &lt;SD.h&gt;
-#include &lt;SPI.h&gt;
-#include &lt;TMRpcm.h&gt;
+#define SAMPLES 256
+#define SAMPLE_RATE 8000
 
-#define SD_CS_PIN 10
-#define MIC_PIN   A0
-
-TMRpcm audio;
-int fileCounter = 0;
+int buffer[SAMPLES];
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);
+  Serial.println("=== НАСТРОЙЩИК ===");
+}
 
-  if (!SD.begin(SD_CS_PIN)) {
-    Serial.println("SD card error!");
+void loop() {
+  // 1. Захват сигнала с вычитанием среднего
+  long sum = 0;
+  for (int i = 0; i &lt; SAMPLES; i++) {
+    buffer[i] = analogRead(A0) - 512;
+    sum += buffer[i];
+    delayMicroseconds(1000000 / SAMPLE_RATE - 112);
+  }
+  int mean = sum / SAMPLES;
+  for (int i = 0; i &lt; SAMPLES; i++) buffer[i] -= mean;
+
+  // 2. Автокорреляция
+  int bestLag = 0;
+  long bestCorr = 0;
+  for (int lag = 20; lag &lt; SAMPLES / 2; lag++) {
+    long corr = 0;
+    for (int i = 0; i &lt; SAMPLES - lag; i++) {
+      corr += (long)buffer[i] * buffer[i + lag];
+    }
+    if (corr &gt; bestCorr) {
+      bestCorr = corr;
+      bestLag = lag;
+    }
+  }
+
+  if (bestCorr &lt; 100000) {
+    Serial.println("Слишком тихо");
     return;
   }
 
-  audio.CSPin = SD_CS_PIN;
-  audio.startRecording("rec1.wav", 16000, MIC_PIN);
-  Serial.println("Запись 5 секунд...");
-  delay(5000);
-  audio.stopRecording("rec1.wav");
-  Serial.println("Готово: rec1.wav");
+  // 3. Частота = sample_rate / период
+  float freq = (float)SAMPLE_RATE / bestLag;
+
+  Serial.print("Частота: ");
+  Serial.print(freq, 1);
+  Serial.print(" Гц | Нота: ");
+  Serial.println(freqToNote(freq));
 }
 
-void loop() {}
+String freqToNote(float f) {
+  // MIDI-нота = 69 + 12 * log2(f / 440)
+  int midi = round(69 + 12 * log(f / 440.0) / log(2));
+  const char* names[] = {"C", "C#", "D", "D#", "E", "F",
+                         "F#", "G", "G#", "A", "A#", "B"};
+  int note = midi % 12;
+  int octave = midi / 12 - 1;
+  return String(names[note]) + String(octave);
+}
     </div>
 
     <div class="fact">
-        💾 <strong>ПОЧЕМУ WAV, А НЕ MP3:</strong> WAV — это несжатый PCM с простым заголовком. Arduino Uno не хватит мощности кодировать MP3 в реальном времени, но записать сырые отсчёты в WAV вполне способен. Файл потом открывается в Audacity, Excel или Python.
+        🎵 <strong>ПОЧЕМУ АВТОКОРРЕЛЯЦИЯ:</strong> Периодический сигнал похож сам на себя при сдвиге на период. Автокорреляция ищет такой сдвиг (лаг), при котором сходство максимально. Для 440 Гц (нота A4) при 8 кГц период = 18 отсчётов — автокорреляция даст пик на лаге 18.
     </div>
 
     <div class="fact">
-        ⚠️ <strong>ПРО ПАМЯТЬ:</strong> У Uno всего 2 КБ SRAM. Библиотека TMRpcm буферизует данные и пишет на SD блоками. Если запись «рвётся» или файл не открывается — уменьшите частоту дискретизации (например, 8 кГц) или используйте плату с большей памятью (Mega, ESP32).
+        ⚠️ <strong>ЛОВУШКИ:</strong> Автокорреляция может «прыгнуть» на октаву ниже (взять удвоенный период) или поймать гармонику. Для гитары и голоса это частая проблема. Помогает ограничение диапазона лагов (например, 80–1000 Гц), взвешивание пиков и проверка нескольких кандидатов.
+    </div>
+</div>
+
+<!-- ============== ЭКСПЕРИМЕНТ 4 ============== -->
+<h2>📌 ЭКСПЕРИМЕНТ 4 · ЛОКАЛИЗАЦИЯ ИСТОЧНИКА ЗВУКА</h2>
+<div class="exp">
+    <h3>Два микрофона · Разница амплитуд · Направление</h3>
+
+    <div class="scheme-box">
+        <strong>🔧 СХЕМА 4: Два микрофона + Arduino</strong><br>
+        Компоненты: Arduino Uno, 2 × MAX4466<br>
+        <table style="margin-top: 15px; background: transparent;">
+            <tr><th>Микрофон</th><th>Arduino</th></tr>
+            <tr><td>Левый VCC</td><td>3.3V</td></tr>
+            <tr><td>Левый GND</td><td>GND</td></tr>
+            <tr><td>Левый AO</td><td>A0</td></tr>
+            <tr><td>Правый VCC</td><td>3.3V</td></tr>
+            <tr><td>Правый GND</td><td>GND</td></tr>
+            <tr><td>Правый AO</td><td>A1</td></tr>
+        </table>
+        
+    </div>
+
+    <div class="code-block">
+// ЭКСПЕРИМЕНТ 4: Определение направления на источник звука
+// Сравниваем RMS левого и правого микрофонов
+
+const int MIC_LEFT  = A0;
+const int MIC_RIGHT = A1;
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("=== ЛОКАЛИЗАЦИЯ ЗВУКА ===");
+}
+
+void loop() {
+  float leftRMS  = measureRMS(MIC_LEFT, 50);
+  float rightRMS = measureRMS(MIC_RIGHT, 50);
+
+  if (leftRMS &lt; 5 &amp;&amp; rightRMS &lt; 5) {
+    Serial.println("Тишина");
+    delay(200);
+    return;
+  }
+
+  float ratio = (leftRMS + 1) / (rightRMS + 1);
+
+  Serial.print("L=");
+  Serial.print(leftRMS, 1);
+  Serial.print("  R=");
+  Serial.print(rightRMS, 1);
+  Serial.print("  → ");
+
+  if (ratio &gt; 1.5)       Serial.println("◀ ИСТОЧНИК СЛЕВА");
+  else if (ratio &lt; 0.66) Serial.println("ИСТОЧНИК СПРАВА ▶");
+  else                   Serial.println("▲ ПО ЦЕНТРУ / СПЕРЕДИ");
+
+  delay(200);
+}
+
+float measureRMS(int pin, int ms) {
+  unsigned long start = millis();
+  long sumSquares = 0;
+  int count = 0;
+
+  while (millis() - start &lt; ms) {
+    long s = analogRead(pin) - 512;
+    sumSquares += s * s;
+    count++;
+  }
+
+  return sqrt((float)sumSquares / count);
+}
+    </div>
+
+    <div class="fact">
+        📍 <strong>ПОЧЕМУ РАБОТАЕТ:</strong> Звук затухает с расстоянием. Микрофон, который ближе к источнику, получит большую амплитуду. Отношение RMS левого к правому показывает, с какой стороны громче. Это «грубая» локализация по громкости.
+    </div>
+
+    <div class="fact">
+        ⏱️ <strong>ТОЧНАЯ ЛОКАЛИЗАЦИЯ — ПО ЗАДЕРЖКЕ:</strong> Более точный метод — измерить разницу времени прихода (TDOA). Звук идёт со скоростью ~343 м/с; при базе между микрофонами 15 см максимальная задержка ≈ 0.44 мс. Для этого нужна высокая частота дискретизации (десятки кГц), поэтому на Uno это сложно, а на ESP32 — реально. Классический алгоритм — взаимная корреляция двух каналов.
+    </div>
+</div>
+
+<!-- ============== ЭКСПЕРИМЕНТ 5 ============== -->
+<h2>📌 ЭКСПЕРИМЕНТ 5 · МУЗЫКАЛЬНЫЙ ЭКВАЛАЙЗЕР НА RGB</h2>
+<div class="exp">
+    <h3>Три полосы: бас / середина / верх · RGB-светодиод</h3>
+
+    <div class="scheme-box">
+        <strong>🔧 СХЕМА 5: Микрофон + RGB-светодиод</strong><br>
+        Компоненты: Arduino Uno, микрофон (AO), RGB-светодиод (общий катод), 3 × 220Ω<br>
+        <table style="margin-top: 15px; background: transparent;">
+            <tr><th>Микрофон</th><th>Arduino</th></tr>
+            <tr><td>VCC</td><td>3.3V</td></tr>
+            <tr><td>GND</td><td>GND</td></tr>
+            <tr><td>AO</td><td>A0</td></tr>
+            <tr><th colspan="2">RGB-светодиод</th></tr>
+            <tr><td>Красный (бас) → 220Ω</td><td>D9</td></tr>
+            <tr><td>Зелёный (середина) → 220Ω</td><td>D10</td></tr>
+            <tr><td>Синий (верх) → 220Ω</td><td>D11</td></tr>
+            <tr><td>Общий катод</td><td>GND</td></tr>
+        </table>
+       
+    </div>
+
+    <div class="code-block">
+// ЭКСПЕРИМЕНТ 5: Музыкальный эквалайзер на RGB
+// Бас → красный, середина → зелёный, верх → синий
+
+#include &lt;arduinoFFT.h&gt;
+
+#define SAMPLES 128
+#define SAMPLING_FREQ 4000
+
+arduinoFFT FFT = arduinoFFT();
+double vReal[SAMPLES];
+double vImag[SAMPLES];
+
+const int RED = 9;
+const int GREEN = 10;
+const int BLUE = 11;
+
+void setup() {
+  pinMode(RED, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+  pinMode(BLUE, OUTPUT);
+}
+
+void loop() {
+  for (int i = 0; i &lt; SAMPLES; i++) {
+    vReal[i] = analogRead(A0) - 512;
+    vImag[i] = 0;
+    delayMicroseconds(250);
+  }
+
+  FFT.Windowing(vReal, SAMPLES, FFT_WIN_TYP_HAMMING, FFT_FORWARD);
+  FFT.Compute(vReal, vImag, SAMPLES, FFT_FORWARD);
+  FFT.ComplexToMagnitude(vReal, vImag, SAMPLES);
+
+  float bass = 0, mid = 0, treble = 0;
+
+  for (int i = 1; i &lt; SAMPLES / 2; i++) {
+    float freq = (float)i * SAMPLING_FREQ / SAMPLES;
+    float mag = vReal[i];
+
+    if (freq &lt; 300)       bass += mag;
+    else if (freq &lt; 1500) mid += mag;
+    else                  treble += mag;
+  }
+
+  int r = constrain(bass / 100, 0, 255);
+  int g = constrain(mid / 100, 0, 255);
+  int b = constrain(treble / 100, 0, 255);
+
+  analogWrite(RED, r);
+  analogWrite(GREEN, g);
+  analogWrite(BLUE, b);
+}
+    </div>
+
+    <div class="fact">
+        🌈 <strong>ИДЕЯ ЭКВАЛАЙЗЕРА:</strong> FFT раскладывает звук на частотные бины. Суммируя энергию по диапазонам, получаем три «полосы» — как в стереосистеме. Каждая полоса управляет своим цветом. Чем громче бас — тем ярче красный, и т.д.
+    </div>
+
+    <div class="fact">
+        🎛️ <strong>ГРУБАЯ НАСТРОЙКА:</strong> Делитель 100 в <code>bass / 100</code> — эмпирический. Для тихой музыки он даст тусклое свечение, для громкой — насыщение. В реальных эквалайзерах используют логарифмическую шкалу (дБ) и автоусиление (AGC), чтобы диапазон не упирался в 0 и 255.
     </div>
 </div>
 
 <!-- ============== ЭКСПЕРИМЕНТ 6 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 6 · РЕЛЕ, УПРАВЛЯЕМОЕ ЗВУКОМ</h2>
+<h2>📌 ЭКСПЕРИМЕНТ 6 · ДЕТЕКТОР ГОЛОСОВОЙ АКТИВНОСТИ (VAD)</h2>
 <div class="exp">
-    <h3>Clap switch · Реле · Гистерезис и антидребезг</h3>
+    <h3>Есть речь / нет речи · Гистерезис · Длительность</h3>
 
     <div class="scheme-box">
-        <strong>🔧 СХЕМА 6: Микрофон + реле + нагрузка</strong><br>
-        Компоненты: Arduino Uno, KY-038 (DO), модуль реле, нагрузка (12 В лампа для безопасных опытов)<br>
-        <p class="warning" style="margin-top: 10px;">⚠️ Работа с 220 В опасна! Для экспериментов используйте низковольтную нагрузку (12 В лампочку или вентилятор).</p>
+        <strong>🔧 СХЕМА 6: Базовая схема + светодиод-индикатор</strong><br>
+        Компоненты: Arduino Uno, микрофон (AO), светодиод + 220Ω<br>
         <table style="margin-top: 15px; background: transparent;">
             <tr><th>Микрофон</th><th>Arduino</th></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
+            <tr><td>VCC</td><td>3.3V</td></tr>
             <tr><td>GND</td><td>GND</td></tr>
-            <tr><td>DO</td><td>D2</td></tr>
-            <tr><th colspan="2">Реле</th></tr>
-            <tr><td>IN (сигнал)</td><td>D8</td></tr>
-            <tr><td>VCC</td><td>5V</td></tr>
-            <tr><td>GND</td><td>GND</td></tr>
+            <tr><td>AO</td><td>A0</td></tr>
+            <tr><th colspan="2">Светодиод</th></tr>
+            <tr><td>Анод → 220Ω</td><td>D13</td></tr>
+            <tr><td>Катод</td><td>GND</td></tr>
         </table>
 
     </div>
 
     <div class="code-block">
-// ЭКСПЕРИМЕНТ 6: Переключатель нагрузки хлопком
-// Первый хлопок — включить, второй — выключить
+// ЭКСПЕРИМЕНТ 6: Детектор голосовой активности (VAD)
+// Гистерезис: разные пороги для включения и выключения
 
-const int SOUND_DO = 2;
-const int RELAY_PIN = 8;
-const unsigned long DEBOUNCE_MS = 400;
+const int MIC_PIN = A0;
+const int LED_PIN = 13;
 
-bool relayState = false;
-bool previousActive = false;
-unsigned long lastClap = 0;
+const int THRESHOLD_ON  = 120;  // порог включения
+const int THRESHOLD_OFF = 80;   // порог выключения (ниже)
+const unsigned long MIN_SPEECH_MS = 200;
+const unsigned long SILENCE_MS = 500;
+
+bool speaking = false;
+unsigned long speechStart = 0;
+unsigned long silenceStart = 0;
 
 void setup() {
-  pinMode(SOUND_DO, INPUT);
-  pinMode(RELAY_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN, LOW);
+  pinMode(LED_PIN, OUTPUT);
   Serial.begin(9600);
-  Serial.println("=== CLAP SWITCH ===");
+  Serial.println("=== VAD ===");
 }
 
 void loop() {
-  bool active = digitalRead(SOUND_DO) == LOW;
+  int level = measurePeakToPeak(30);
   unsigned long now = millis();
 
-  if (active &amp;&amp; !previousActive &amp;&amp; (now - lastClap &gt;= DEBOUNCE_MS)) {
-    lastClap = now;
-    relayState = !relayState;
-    digitalWrite(RELAY_PIN, relayState ? HIGH : LOW);
-    Serial.print("Реле: ");
-    Serial.println(relayState ? "ВКЛ" : "ВЫКЛ");
+  if (!speaking &amp;&amp; level &gt; THRESHOLD_ON) {
+    speechStart = now;
+    speaking = true;
+    digitalWrite(LED_PIN, HIGH);
+    Serial.println("🎤 РЕЧЬ НАЧАЛАСЬ");
   }
+  else if (speaking &amp;&amp; level &lt; THRESHOLD_OFF) {
+    if (silenceStart == 0) silenceStart = now;
+    if (now - silenceStart &gt; SILENCE_MS) {
+      unsigned long duration = silenceStart - speechStart;
+      if (duration &gt;= MIN_SPEECH_MS) {
+        Serial.print("⏹️ РЕЧЬ ЗАКОНЧИЛАСЬ, длительность: ");
+        Serial.print(duration);
+        Serial.println(" мс");
+      }
+      speaking = false;
+      silenceStart = 0;
+      digitalWrite(LED_PIN, LOW);
+    }
+  }
+  else {
+    silenceStart = 0;
+  }
+}
 
-  previousActive = active;
+int measurePeakToPeak(int ms) {
+  unsigned long start = millis();
+  int maxV = 0, minV = 1023;
+  while (millis() - start &lt; ms) {
+    int s = analogRead(MIC_PIN);
+    if (s &gt; maxV) maxV = s;
+    if (s &lt; minV) minV = s;
+  }
+  return maxV - minV;
 }
     </div>
 
     <div class="fact">
-        🔄 <strong>АНТИДРЕБЕЗГ ЗДЕСЬ КРИТИЧЕН:</strong> Без задержки один хлопок переключит реле несколько раз подряд — вы услышите серию щелчков, а нагрузка может не успеть включиться. 400 мс — комфортное окно: человек не хлопает чаще двух раз в секунду осознанно.
+        🎙️ <strong>ЗАЧЕМ ГИСТЕРЕЗИС:</strong> Если использовать один порог, детектор будет «дребезжать» на границе: речь то включается, то выключается. Два порога (включение выше, выключение ниже) создают мёртвую зону и стабильное состояние. Это тот же приём, что в термостатах.
+    </div>
+
+    <div class="fact">
+        ⏱️ <strong>MIN_SPEECH_MS И SILENCE_MS:</strong> Короткие щелчки и паузы между словами не должны считаться отдельными событиями. Минимальная длительность речи отсекает случайные хлопки, а задержка тишины склеивает слова в одну фразу. В реальных VAD (WebRTC, Zoom) используют адаптивный шумовой порог и спектральные признаки.
     </div>
 </div>
 
 <!-- ============== ЭКСПЕРИМЕНТ 7 ============== -->
-<h2>📌 ЭКСПЕРИМЕНТ 7 · IoT-ШУМОМЕР НА ESP8266</h2>
+<h2>📌 ЭКСПЕРИМЕНТ 7 · IoT-ЛОГГЕР АКУСТИЧЕСКИХ СОБЫТИЙ</h2>
 <div class="exp">
-    <h3>WiFi · Веб-страница · Удалённый мониторинг</h3>
+    <h3>ESP8266 · Веб-страница · Журнал событий с классификацией</h3>
 
     <div class="scheme-box">
         <strong>🔧 СХЕМА 7: NodeMCU (ESP8266) + микрофон</strong><br>
-        Компоненты: NodeMCU (ESP8266), MAX4466 (или KY-038)<br>
+        Компоненты: NodeMCU (ESP8266), MAX4466<br>
         <table style="margin-top: 15px; background: transparent;">
             <tr><th>Микрофон</th><th>NodeMCU</th></tr>
             <tr><td>VCC</td><td>3.3V</td></tr>
             <tr><td>GND</td><td>GND</td></tr>
             <tr><td>AO</td><td>A0</td></tr>
         </table>
+    
     </div>
 
     <div class="code-block">
-// ЭКСПЕРИМЕНТ 7: IoT-шумомер на ESP8266
-// Уровень звука доступен в браузере
+// ЭКСПЕРИМЕНТ 7: IoT-логгер акустических событий
+// Хранит последние 10 событий и показывает их в браузере
 
 #include &lt;ESP8266WiFi.h&gt;
 
@@ -589,6 +729,18 @@ const char* ssid = "YOUR_SSID";
 const char* password = "YOUR_PASSWORD";
 
 WiFiServer server(80);
+
+struct Event {
+  unsigned long time;
+  String type;
+  int level;
+};
+
+Event events[10];
+int eventCount = 0;
+int eventHead = 0;
+
+const int THRESHOLD = 150;
 
 void setup() {
   Serial.begin(115200);
@@ -602,21 +754,43 @@ void setup() {
 }
 
 void loop() {
+  // 1. Детектируем событие
+  int level = measurePeakToPeak(40);
+
+  if (level &gt; THRESHOLD) {
+    String type = classify(level);
+    events[eventHead] = {millis(), type, level};
+    eventHead = (eventHead + 1) % 10;
+    if (eventCount &lt; 10) eventCount++;
+    Serial.println("Событие: " + type);
+    delay(300);  // антидребезг
+  }
+
+  // 2. Обслуживаем веб-клиента
   WiFiClient client = server.available();
   if (!client) return;
 
   while (!client.available()) delay(1);
-
-  int level = measureSound();
 
   client.println("HTTP/1.1 200 OK");
   client.println("Content-Type: text/html");
   client.println();
   client.println("&lt;!DOCTYPE HTML&gt;");
   client.println("&lt;html&gt;&lt;head&gt;&lt;meta charset='UTF-8'&gt;&lt;/head&gt;");
-  client.println("&lt;body style='font-family: Arial; text-align: center;'&gt;");
-  client.println("&lt;h1&gt;🎤 УРОВЕНЬ ШУМА&lt;/h1&gt;");
-  client.println("&lt;p style='font-size: 48px;'&gt;" + String(level) + "&lt;/p&gt;");
+  client.println("&lt;body style='font-family: Arial;'&gt;");
+  client.println("&lt;h1&gt;🎧 ЖУРНАЛ ЗВУКОВЫХ СОБЫТИЙ&lt;/h1&gt;");
+  client.println("&lt;table border='1' cellpadding='8'&gt;");
+  client.println("&lt;tr&gt;&lt;th&gt;Время (с)&lt;/th&gt;&lt;th&gt;Тип&lt;/th&gt;&lt;th&gt;Уровень&lt;/th&gt;&lt;/tr&gt;");
+
+  for (int i = 0; i &lt; eventCount; i++) {
+    int idx = (eventHead - 1 - i + 10) % 10;
+    client.println("&lt;tr&gt;&lt;td&gt;" + String(events[idx].time / 1000.0, 1) +
+                   "&lt;/td&gt;&lt;td&gt;" + events[idx].type +
+                   "&lt;/td&gt;&lt;td&gt;" + String(events[idx].level) +
+                   "&lt;/td&gt;&lt;/tr&gt;");
+  }
+
+  client.println("&lt;/table&gt;");
   client.println("&lt;p&gt;Обновление каждые 2 сек&lt;/p&gt;");
   client.println("&lt;meta http-equiv='refresh' content='2'&gt;");
   client.println("&lt;/body&gt;&lt;/html&gt;");
@@ -625,11 +799,16 @@ void loop() {
   client.stop();
 }
 
-int measureSound() {
+String classify(int level) {
+  if (level &gt; 600) return "ХЛОПОК";
+  if (level &gt; 300) return "РЕЧЬ";
+  return "ШУМ";
+}
+
+int measurePeakToPeak(int ms) {
   unsigned long start = millis();
   int maxV = 0, minV = 1023;
-
-  while (millis() - start &lt; 50) {
+  while (millis() - start &lt; ms) {
     int s = analogRead(A0);
     if (s &gt; maxV) maxV = s;
     if (s &lt; minV) minV = s;
@@ -639,11 +818,11 @@ int measureSound() {
     </div>
 
     <div class="fact">
-        📱 <strong>ПОЧЕМУ ЭТО РАБОТАЕТ:</strong> ESP8266 имеет встроенный WiFi и полноценный TCP/IP-стек. Веб-сервер здесь — это просто отправка HTTP-ответа с HTML-страницей. Браузер сам обновляет её каждые 2 секунды, и вы видите текущий уровень шума в реальном времени.
+        📱 <strong>АРХИТЕКТУРА:</strong> ESP8266 одновременно слушает микрофон и обслуживает HTTP-запросы. Кольцевой буфер на 10 событий хранит историю в RAM. Браузер запрашивает страницу каждые 2 секунды и видит актуальный журнал. Это минимальный, но рабочий прототип IoT-мониторинга.
     </div>
 
     <div class="fact">
-        🏭 <strong>РЕАЛЬНОЕ ПРИМЕНЕНИЕ:</strong> Такие шумомеры ставят в classrooms, офисах и на производстве для мониторинга акустического комфорта. Промышленные системы (например, Sonometre) используют ту же архитектуру: датчик → контроллер → веб-дашборд, только с калибровкой и большей точностью.
+        🏭 <strong>В РЕАЛЬНОЙ ЖИЗНИ:</strong> Промышленные акустические логгеры (например, системы диагностики подшипников) устроены так же: датчик → признаки → классификатор → журнал/дашборд. Отличие — калибровка в дБ, частотные полосы и обученная модель вместо порогов.
     </div>
 </div>
 
@@ -658,40 +837,40 @@ int measureSound() {
             <th>Примечание</th>
         </tr>
         <tr>
-            <td>🎤 KY-037 / KY-038</td>
-            <td>Звук: порог + аналог</td>
-            <td>VCC→5V, GND→GND, AO→A0, DO→D2</td>
-            <td>Потенциометр задаёт порог</td>
-        </tr>
-        <tr>
             <td>🎤 MAX4466</td>
-            <td>Аналоговый микрофонный усилитель</td>
+            <td>Аналоговый микрофон</td>
             <td>VCC→3.3V, GND→GND, OUT→A0</td>
-            <td>Регулируемое усиление 25×–125×</td>
+            <td>Усиление 25×–125×</td>
         </tr>
         <tr>
-            <td>🌈 8 × LED + 220Ω</td>
-            <td>VU-метр</td>
-            <td>D2–D9 через резисторы</td>
-            <td>Общий катод на GND</td>
+            <td>🎤 KY-038</td>
+            <td>Бюджетный микрофон</td>
+            <td>VCC→5V, GND→GND, AO→A0, DO→D2</td>
+            <td>Потенциометр порога</td>
         </tr>
         <tr>
-            <td>💾 SD card модуль</td>
-            <td>Запись WAV</td>
-            <td>CS→D10, MOSI→D11, MISO→D12, SCK→D13</td>
-            <td>SPI, FAT32</td>
+            <td>🌈 RGB-светодиод</td>
+            <td>Эквалайзер</td>
+            <td>R→D9, G→D10, B→D11 через 220Ω</td>
+            <td>Общий катод</td>
         </tr>
         <tr>
-            <td>⚡ Модуль реле</td>
-            <td>Управление нагрузкой</td>
-            <td>IN→D8, VCC→5V, GND→GND</td>
-            <td>Для 220В нужна изоляция</td>
+            <td>💡 Светодиод</td>
+            <td>Индикатор VAD</td>
+            <td>D13 через 220Ω</td>
+            <td>—</td>
         </tr>
         <tr>
             <td>📶 NodeMCU ESP8266</td>
             <td>WiFi + IoT</td>
             <td>AO→A0</td>
             <td>Питание 3.3В</td>
+        </tr>
+        <tr>
+            <td>🔌 Второй микрофон</td>
+            <td>Локализация</td>
+            <td>AO→A1</td>
+            <td>Только для эксперимента 4</td>
         </tr>
     </table>
 </div>
@@ -704,58 +883,58 @@ int measureSound() {
     <div style="background: #f5f5f5; padding: 20px; border-radius: 12px; margin-bottom: 15px;">
         <strong style="font-size: 1.2em;">🔹 Уровень 1 (базовый)</strong>
         <ul style="margin-top: 12px;">
-            <li>Сделать «шумомер» с зелёным/жёлтым/красным светодиодом по уровню</li>
-            <li>Добавить звуковую сигнализацию при превышении порога</li>
-            <li>Выводить на Serial не только размах, но и среднее (RMS)</li>
+            <li>Добавить в классификатор ещё один класс — «музыка» (по длительности и спектру)</li>
+            <li>Сделать VU-метр с пиковым индикатором (запоминать максимум на 1 секунду)</li>
+            <li>Выводить на Serial не только BPM, но и стабильность ритма (дисперсию интервалов)</li>
         </ul>
     </div>
 
     <div style="background: #fff1e0; padding: 20px; border-radius: 12px; margin-bottom: 15px;">
         <strong style="font-size: 1.2em;">🔸 Уровень 2 (средний)</strong>
         <ul style="margin-top: 12px;">
-            <li>Сделать детектор двойного хлопка (two-clap) с окном 300 мс</li>
-            <li>Построить график уровня шума на LCD (бегущая дорожка)</li>
-            <li>Записывать на SD не только звук, но и метки времени (RTC DS3231)</li>
+            <li>Сделать настройщик с индикацией «выше/ниже» на трёх светодиодах</li>
+            <li>Локализация по трём микрофонам (сектор 120°)</li>
+            <li>Записывать события в SD-карту с метками времени (RTC DS3231)</li>
         </ul>
     </div>
 
     <div style="background: #c8e6c9; padding: 20px; border-radius: 12px;">
         <strong style="font-size: 1.2em;">🔹 Уровень 3 (продвинутый)</strong>
         <ul style="margin-top: 12px;">
-            <li>Отправлять уровень шума в облако (ThingSpeak, Blynk)</li>
-            <li>Сделать распознавание «свисток / речь / тишина» по FFT-признакам</li>
-            <li>Организовать распределённую сеть шумомеров (ESP-NOW)</li>
+            <li>Обучить TinyML-модель классификации звуков (Edge Impulse) и запустить на ESP32</li>
+            <li>Реализовать TDOA-локализацию с взаимной корреляцией на ESP32</li>
+            <li>Отправлять события в облако (ThingSpeak, MQTT) и строить график</li>
         </ul>
     </div>
 </div>
 
 <!-- ============== ПРИМЕНЕНИЯ ============== -->
-<h2>🏭 РЕАЛЬНЫЕ ПРИМЕНЕНИЯ ЗВУКОВЫХ ДАТЧИКОВ</h2>
+<h2>🏭 РЕАЛЬНЫЕ ПРИМЕНЕНИЯ АКУСТИЧЕСКОГО АНАЛИЗА</h2>
 <div class="exp">
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
         <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
+            <strong>🏭 Диагностика оборудования</strong><br>
+            Акустическая эмиссия подшипников и насосов: изменение спектра предсказывает поломку.
+        </div>
+        <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
             <strong>🏠 Умный дом</strong><br>
-            Хлопковые выключатели, голосовые триггеры, мониторинг шума в детской.
+            Распознавание хлопков, свистков, стекла, плача ребёнка; голосовые триггеры.
         </div>
         <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
-            <strong>🏭 Промышленность</strong><br>
-            Диагностика подшипников и механизмов по акустической эмиссии, контроль утечек.
+            <strong>🌆 Городской мониторинг</strong><br>
+            Карты шума, детекторы выстрелов, контроль акустического загрязнения.
         </div>
         <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
-            <strong>🎓 Образование</strong><br>
-            Демонстрация FFT, акустики, цифровой обработки сигналов.
-        </div>
-        <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
-            <strong>🌆 Городская среда</strong><br>
-            Мониторинг шумового загрязнения, карты уровня шума.
+            <strong>🎵 Музыка и звук</strong><br>
+            Тюнеры, BPM-детекторы, VU-метры, звукореактивные инсталляции.
         </div>
         <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
             <strong>🩺 Медицина</strong><br>
-            Электронные стетоскопы, анализ дыхания и кашля.
+            Электронные стетоскопы, анализ кашля и дыхания, скрининг апноэ.
         </div>
         <div style="background: white; border-left: 6px solid #c44536; padding: 18px; border-radius: 8px;">
-            <strong>🎵 Творчество</strong><br>
-            Звукореактивные инсталляции, VU-метры, музыкальные визуализаторы.
+            <strong>🚗 Транспорт</strong><br>
+            Детекторы приближения, акустические парктроники, мониторинг двигателя.
         </div>
     </div>
 </div>
@@ -767,26 +946,26 @@ int measureSound() {
         <div>
             <p style="font-size: 1.2em; margin-bottom: 20px;">Что вы изучили:</p>
             <ul style="list-style-type: none; padding-left: 0;">
-                <li style="margin-bottom: 12px;">✓ Природа аналогового сигнала микрофона</li>
-                <li style="margin-bottom: 12px;">✓ Peak-to-peak и смещение ADC</li>
-                <li style="margin-bottom: 12px;">✓ Цифровой порог и антидребезг</li>
-                <li style="margin-bottom: 12px;">✓ VU-метр и визуализация</li>
-                <li style="margin-bottom: 12px;">✓ FFT и частотный анализ</li>
-                <li style="margin-bottom: 12px;">✓ Запись WAV на SD</li>
-                <li style="margin-bottom: 12px;">✓ IoT-шумомер на ESP8266</li>
+                <li style="margin-bottom: 12px;">✓ Классификация звуков по признакам</li>
+                <li style="margin-bottom: 12px;">✓ Детектор ритма и BPM</li>
+                <li style="margin-bottom: 12px;">✓ Определение высоты тона</li>
+                <li style="margin-bottom: 12px;">✓ Локализация источника звука</li>
+                <li style="margin-bottom: 12px;">✓ Музыкальный эквалайзер</li>
+                <li style="margin-bottom: 12px;">✓ Детектор голосовой активности</li>
+                <li style="margin-bottom: 12px;">✓ IoT-логгер событий</li>
             </ul>
         </div>
         <div>
             <p style="font-size: 1.2em; margin-bottom: 20px;">Дальнейшие темы:</p>
             <ul style="list-style-type: none; padding-left: 0;">
-                <li style="margin-bottom: 12px;">➡ Калибровка в децибелах (эталонный источник)</li>
+                <li style="margin-bottom: 12px;">➡ TinyML: обучение модели на Edge Impulse</li>
                 <li style="margin-bottom: 12px;">➡ I2S-микрофоны (INMP441) и ESP32</li>
-                <li style="margin-bottom: 12px;">➡ Распознавание речи (TinyML)</li>
-                <li style="margin-bottom: 12px;">➡ Акустическая диагностика оборудования</li>
+                <li style="margin-bottom: 12px;">➡ TDOA и beamforming</li>
+                <li style="margin-bottom: 12px;">➡ Распознавание речи и ключевых слов</li>
             </ul>
         </div>
     </div>
-   
+
 </div>
 
 </body>
